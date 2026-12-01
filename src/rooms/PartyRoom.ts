@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { Room, type Client, type AuthContext } from "colyseus";
+import { Room, type Client } from "colyseus";
 
 type JoinOptions = {
   displayName?: string;
@@ -50,7 +50,7 @@ export class PartyRoom extends Room {
   static async onAuth(
     token: string,
     _options: JoinOptions,
-    _context: AuthContext,
+    _context: unknown,
   ): Promise<SupabaseAuth> {
     const supabaseUrl = process.env.SUPABASE_URL;
     const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY;
