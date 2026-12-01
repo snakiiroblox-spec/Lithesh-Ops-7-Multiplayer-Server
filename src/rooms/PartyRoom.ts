@@ -120,6 +120,18 @@ export class PartyRoom extends Room {
         playerCount: 0,
       },
     });
+
+    this.onMessage("ready", (client, ready: unknown) => {
+      const player = this.players.get(client.sessionId);
+      if (!player) return;
+      if (typeof ready !== "boolean") return;
+      player.ready = ready;
+      this.broadcastLobby();
+    });
+
+    this.onMessage("request_lobby", (client) => {
+      client.send("lobby", this.lobbySnapshot());
+    });
   }
 
   private assignTeam(partyId: string): "red" | "blue" | "coop" {
