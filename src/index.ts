@@ -18,8 +18,8 @@ const server = defineServer({
       response.status(200).json({
         name: "Lithesh Ops 7 Multiplayer Server",
         status: "online",
-        stage: "matchmaking-foundation",
-        note: "Public room matchmaking is configured; the game client is not connected yet.",
+        stage: "lobby-and-position-sync-foundation",
+        note: "The client can connect with Supabase-authenticated sessions, join public/private lobbies, and exchange basic player positions. Combat and mission-state synchronization are not implemented yet.",
       });
     });
 
