@@ -1,10 +1,13 @@
+import { randomInt } from "node:crypto";
 import { Room, type Client, type AuthContext } from "colyseus";
 
 type JoinOptions = {
   displayName?: string;
   mode?: "coop" | "pvp";
-  /** Create an invite-only room. Share its room ID with invited players. */
+  /** Create an invite-only room and use its six-character room ID as the invite code. */
   privateRoom?: boolean;
+  /** Optional shared ID supplied by members of the same pre-formed party. */
+  partyId?: string;
 };
 
 type SupabaseAuth = {
@@ -15,25 +18,32 @@ type LobbyPlayer = {
   sessionId: string;
   userId: string;
   displayName: string;
+  partyId: string;
+  team: "red" | "blue" | "coop";
   ready: boolean;
   joinedAt: number;
 };
+
+const ROOM_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const ROOM_CODE_CHANNEL = "$lithesh_ops_7_private_room_codes";
 
 /**
  * Server-side lobby foundation:
  * - validates Supabase access tokens before allowing a room join
  * - public co-op/PvP matchmaking pools, filtered by mode
- * - optional invite-only rooms (joinable by room ID)
- * - server-controlled maximum of eight players
+ * - optional invite-only rooms with six-character room IDs/codes
+ * - server-controlled maximum of eight players per room
+ * - basic party grouping and balanced 4v4 PvP team assignment
  * - lobby listing metadata and ready-state messages
  *
- * Human-friendly room codes, Team Fill party grouping, gameplay state
- * synchronization and the actual game-client connection remain future work.
+ * Movement, combat, mission synchronization and the game-client connection
+ * are still separate milestones.
  */
 export class PartyRoom extends Room {
   maxClients = 8;
 
   private players = new Map<string, LobbyPlayer>();
+  private partyTeams = new Map<string, "red" | "blue">();
   private mode: "coop" | "pvp" = "coop";
   private isPrivateRoom = false;
 
@@ -72,10 +82,35 @@ export class PartyRoom extends Room {
     return { userId: user.id };
   }
 
+  private generateRoomCodeSingle(): string {
+    let code = "";
+    for (let i = 0; i < 6; i += 1) {
+      code += ROOM_CODE_CHARS[randomInt(ROOM_CODE_CHARS.length)];
+    }
+    return code;
+  }
+
+  private async generatePrivateRoomCode(): Promise<string> {
+    const activeCodes = await this.presence.smembers(ROOM_CODE_CHANNEL);
+    let code: string;
+    do {
+      code = this.generateRoomCodeSingle();
+    } while (activeCodes.includes(code));
+
+    await this.presence.sadd(ROOM_CODE_CHANNEL, code);
+    return code;
+  }
+
   async onCreate(options: JoinOptions) {
     this.maxClients = 8;
     this.mode = options.mode === "pvp" ? "pvp" : "coop";
     this.isPrivateRoom = options.privateRoom === true;
+
+    if (this.isPrivateRoom) {
+      // Colyseus supports custom room IDs. Using the code as the room ID
+      // lets clients join directly with joinById(code).
+      this.roomId = await this.generatePrivateRoomCode();
+    }
 
     await this.setMatchmaking({
       private: this.isPrivateRoom,
@@ -85,6 +120,29 @@ export class PartyRoom extends Room {
         playerCount: 0,
       },
     });
+  }
+
+  private assignTeam(partyId: string): "red" | "blue" | "coop" {
+    if (this.mode === "coop") return "coop";
+
+    const existingTeam = this.partyTeams.get(partyId);
+    if (existingTeam) return existingTeam;
+
+    let redCount = 0;
+    let blueCount = 0;
+    for (const player of this.players.values()) {
+      if (player.team === "red") redCount += 1;
+      if (player.team === "blue") blueCount += 1;
+    }
+
+    const team = redCount < blueCount
+      ? "red"
+      : blueCount < redCount
+        ? "blue"
+        : randomInt(2) === 0 ? "red" : "blue";
+
+    this.partyTeams.set(partyId, team);
+    return team;
   }
 
   async onJoin(client: Client, options: JoinOptions, auth?: SupabaseAuth) {
@@ -97,10 +155,20 @@ export class PartyRoom extends Room {
         ? options.displayName.trim().slice(0, 20)
         : "";
 
+    const requestedPartyId =
+      typeof options?.partyId === "string"
+        ? options.partyId.trim().slice(0, 48)
+        : "";
+
+    const partyId = requestedPartyId || client.sessionId;
+    const team = this.assignTeam(partyId);
+
     this.players.set(client.sessionId, {
       sessionId: client.sessionId,
       userId: auth.userId,
       displayName: displayName || `Player ${this.players.size + 1}`,
+      partyId,
+      team,
       ready: false,
       joinedAt: Date.now(),
     });
@@ -111,10 +179,22 @@ export class PartyRoom extends Room {
   }
 
   async onLeave(client: Client) {
+    const leaving = this.players.get(client.sessionId);
     this.players.delete(client.sessionId);
+
+    if (leaving && !Array.from(this.players.values()).some((p) => p.partyId === leaving.partyId)) {
+      this.partyTeams.delete(leaving.partyId);
+    }
+
     await this.updateListingMetadata();
     this.broadcastLobby();
     console.log(`Player left ${this.roomId}: ${client.sessionId}`);
+  }
+
+  async onDispose() {
+    if (this.isPrivateRoom) {
+      await this.presence.srem(ROOM_CODE_CHANNEL, this.roomId);
+    }
   }
 
   private async updateListingMetadata() {
@@ -128,6 +208,7 @@ export class PartyRoom extends Room {
   private lobbySnapshot() {
     return {
       roomId: this.roomId,
+      roomCode: this.isPrivateRoom ? this.roomId : null,
       mode: this.mode,
       private: this.isPrivateRoom,
       maxPlayers: this.maxClients,
