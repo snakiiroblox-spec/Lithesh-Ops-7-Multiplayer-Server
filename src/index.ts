@@ -10,7 +10,7 @@ const server = defineServer({
     // joinOrCreate("party", { mode: "coop" | "pvp" }) fills compatible
     // public rooms until their server-enforced capacity of eight is reached.
     party: defineRoom(PartyRoom)
-      .filterBy(["mode"])
+      .filterBy(["mode", "maxPlayers", "teamFill"])
       .enableRealtimeListing(),
   },
   express: (app) => {
