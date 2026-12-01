@@ -14,7 +14,7 @@ const server = defineServer({
       .enableRealtimeListing(),
   },
   express: (app) => {
-    app.get("/", (_request, response) => {
+    app.get("/", (_request: unknown, response: { status: (code: number) => { json: (body: unknown) => unknown } }) => {
       response.status(200).json({
         name: "Lithesh Ops 7 Multiplayer Server",
         status: "online",
@@ -23,7 +23,7 @@ const server = defineServer({
       });
     });
 
-    app.get("/health", (_request, response) => {
+    app.get("/health", (_request: unknown, response: { status: (code: number) => { json: (body: unknown) => unknown } }) => {
       response.status(200).json({ ok: true });
     });
   },
