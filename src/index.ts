@@ -1,19 +1,25 @@
-import { defineRoom, defineServer } from "colyseus";
+import { defineRoom, defineServer, LobbyRoom } from "colyseus";
 import { PartyRoom } from "./rooms/PartyRoom.js";
 
 const port = Number(process.env.PORT ?? 2567);
 
 const server = defineServer({
   rooms: {
-    party: defineRoom(PartyRoom),
+    // The built-in lobby lists public rooms for a future room-browser UI.
+    lobby: defineRoom(LobbyRoom),
+    // joinOrCreate("party", { mode: "coop" | "pvp" }) fills compatible
+    // public rooms until their server-enforced capacity of eight is reached.
+    party: defineRoom(PartyRoom)
+      .filterBy(["mode"])
+      .enableRealtimeListing(),
   },
   express: (app) => {
     app.get("/", (_request, response) => {
       response.status(200).json({
         name: "Lithesh Ops 7 Multiplayer Server",
         status: "online",
-        stage: "foundation",
-        note: "Room networking is being built; this is not yet connected to the live game.",
+        stage: "matchmaking-foundation",
+        note: "Public room matchmaking is configured; the game client is not connected yet.",
       });
     });
 
