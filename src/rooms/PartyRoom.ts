@@ -40,14 +40,14 @@ const ROOM_CODE_CHANNEL = "$lithesh_ops_7_private_room_codes";
  * are still separate milestones.
  */
 export class PartyRoom extends Room {
-  maxClients = 8;
+  override maxClients = 8;
 
   private players = new Map<string, LobbyPlayer>();
   private partyTeams = new Map<string, "red" | "blue">();
   private mode: "coop" | "pvp" = "coop";
   private isPrivateRoom = false;
 
-  static async onAuth(
+  static override async onAuth(
     token: string,
     _options: JoinOptions,
     _context: unknown,
@@ -101,7 +101,7 @@ export class PartyRoom extends Room {
     return code;
   }
 
-  async onCreate(options: JoinOptions) {
+  override async onCreate(options: JoinOptions) {
     this.maxClients = 8;
     this.mode = options.mode === "pvp" ? "pvp" : "coop";
     this.isPrivateRoom = options.privateRoom === true;
@@ -157,7 +157,7 @@ export class PartyRoom extends Room {
     return team;
   }
 
-  async onJoin(client: Client, options: JoinOptions, auth?: SupabaseAuth) {
+  override async onJoin(client: Client, options: JoinOptions, auth?: SupabaseAuth) {
     if (!auth?.userId) {
       throw new Error("Player account verification failed.");
     }
@@ -190,7 +190,7 @@ export class PartyRoom extends Room {
     console.log(`Player joined ${this.roomId}: ${auth.userId}`);
   }
 
-  async onLeave(client: Client) {
+  override async onLeave(client: Client) {
     const leaving = this.players.get(client.sessionId);
     this.players.delete(client.sessionId);
 
@@ -203,7 +203,7 @@ export class PartyRoom extends Room {
     console.log(`Player left ${this.roomId}: ${client.sessionId}`);
   }
 
-  async onDispose() {
+  override async onDispose() {
     if (this.isPrivateRoom) {
       await this.presence.srem(ROOM_CODE_CHANNEL, this.roomId);
     }
