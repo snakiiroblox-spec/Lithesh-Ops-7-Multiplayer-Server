@@ -4,7 +4,7 @@ This repository contains the server-side foundation for online multiplayer.
 
 ## Current stage
 
-**Matchmaking foundation — not live multiplayer yet.**
+**Server foundation — not live multiplayer yet.**
 
 Included:
 - Colyseus 0.18 server entry point
@@ -13,25 +13,54 @@ Included:
 - Server-enforced maximum of 8 players per room
 - Public room matching filtered by co-op/PvP mode
 - Built-in lobby listing with live room metadata
-- Optional invite-only rooms, currently shared by room ID
+- Invite-only rooms with six-character room IDs used as join codes
+- Basic Team Fill: public matchmaking fills compatible rooms, and PvP players are assigned to the smaller team
+- Optional shared `partyId` keeps members of a pre-formed party on the same PvP team
 - Lobby player list and ready-state messages
 - HTTP health endpoint
+- GitHub Actions typecheck/build workflow
 
-Not implemented yet:
-- Human-friendly private room codes
-- Team Fill that groups a pre-made party together
+Not implemented or verified yet:
+- A complete pre-game party/friends/invite interface
 - Authoritative movement, shooting, damage, NPCs and mission objectives
 - Connection to the Lithesh Ops 7 Netlify client
 - Production hosting
-- A successful build or multiplayer test
+- A confirmed successful CI build or multiplayer test
 
 Do not advertise this server as playable multiplayer until the client is connected and the complete flow is tested.
 
 ## Matchmaking behavior
 
-The future game client will use Colyseus `joinOrCreate("party", { mode: "coop" })` or `joinOrCreate("party", { mode: "pvp" })` for public matchmaking. Colyseus reuses a compatible room while it has room for another player, up to the server limit of eight.
+The future game client can use:
 
-For a private invite-only lobby, the client will create a room with `privateRoom: true` and share the returned room ID with invited players. Private rooms are hidden from public listings and are not selected by public matchmaking. A short human-friendly join code still needs to be built.
+```ts
+client.joinOrCreate("party", { mode: "coop" });
+client.joinOrCreate("party", { mode: "pvp" });
+```
+
+Co-op and PvP are separate public matchmaking pools. Colyseus reuses a compatible public room while it has space, up to eight players.
+
+For PvP, the server assigns each new player or party to the smaller team. To keep friends together, every member of a pre-formed party must send the same `partyId` when joining. The client-side party creation, invites and party leader flow are not built yet.
+
+## Private room codes
+
+Create a private room with:
+
+```ts
+const room = await client.create("party", {
+  mode: "coop",
+  privateRoom: true
+});
+const inviteCode = room.id;
+```
+
+The server generates a six-character code and uses it as the Colyseus room ID. Share the code only with invited players. They join using:
+
+```ts
+const room = await client.joinById(inviteCode);
+```
+
+Private rooms are hidden from public matchmaking and listings. Anyone who obtains the code can attempt to join, but they must still authenticate with a valid Supabase session.
 
 ## Requirements
 
@@ -65,11 +94,11 @@ npm start
 
 ## Planned milestones
 
-1. Run CI typecheck/build and fix any framework/API issues it finds.
-2. Add human-friendly private room codes and party-based Team Fill.
-3. Synchronize player transforms and animations.
-4. Move combat, health, NPCs and mission state to the server.
-5. Connect the existing game lobby and test with multiple browsers.
-6. Deploy to a WebSocket-capable Node.js host.
+1. Confirm GitHub Actions typecheck/build passes and fix any errors.
+2. Finish the party invite/leader flow and connect it to Team Fill.
+3. Connect the existing game lobby and Supabase session to Colyseus.
+4. Synchronize player transforms and animations.
+5. Move combat, health, NPCs and mission state to the server.
+6. Deploy to a WebSocket-capable Node.js host and test with multiple browsers.
 
-See the official [Colyseus matchmaking](https://docs.colyseus.io/matchmaker) and [room visibility](https://docs.colyseus.io/matchmaker/visibility) documentation.
+See the official [Colyseus matchmaking](https://docs.colyseus.io/matchmaker), [room visibility](https://docs.colyseus.io/matchmaker/visibility), [custom room ID](https://docs.colyseus.io/recipes/custom-room-id), and [authentication](https://docs.colyseus.io/auth/room) documentation.
