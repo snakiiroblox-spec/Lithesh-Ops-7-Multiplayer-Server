@@ -4,6 +4,7 @@ import { Room, type Client } from "colyseus";
 type JoinOptions = {
   displayName?: string;
   mode?: "coop" | "pvp";
+  maxPlayers?: number;
   /** Create an invite-only room and use its six-character room ID as the invite code. */
   privateRoom?: boolean;
   /** Optional shared ID supplied by members of the same pre-formed party. */
@@ -102,7 +103,10 @@ export class PartyRoom extends Room {
   }
 
   override async onCreate(options: JoinOptions) {
-    this.maxClients = 8;
+    const requestedMax = Number(options.maxPlayers ?? 8);
+    this.maxClients = Number.isFinite(requestedMax)
+      ? Math.max(2, Math.min(8, Math.floor(requestedMax)))
+      : 8;
     this.mode = options.mode === "pvp" ? "pvp" : "coop";
     this.isPrivateRoom = options.privateRoom === true;
 
