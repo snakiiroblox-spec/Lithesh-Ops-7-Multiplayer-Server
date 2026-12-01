@@ -24,6 +24,11 @@ type LobbyPlayer = {
   team: "red" | "blue" | "coop";
   ready: boolean;
   joinedAt: number;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  lastMoveAt: number;
 };
 
 const ROOM_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -140,6 +145,22 @@ export class PartyRoom extends Room {
     this.onMessage("request_lobby", (client) => {
       client.send("lobby", this.lobbySnapshot());
     });
+
+    this.onMessage("move", (client, raw: unknown) => {
+      const player = this.players.get(client.sessionId);
+      if (!player || !raw || typeof raw !== "object") return;
+      const data = raw as Record<string, unknown>;
+      const { x, y, z, yaw } = data;
+      if (![x, y, z, yaw].every((value) => typeof value === "number" && Number.isFinite(value))) return;
+      const now = Date.now();
+      if (now - player.lastMoveAt < 40) return;
+      player.lastMoveAt = now;
+      player.x = Math.max(-250, Math.min(250, x as number));
+      player.y = Math.max(0, Math.min(40, y as number));
+      player.z = Math.max(-250, Math.min(250, z as number));
+      player.yaw = (yaw as number) % (Math.PI * 2);
+      this.broadcastPlayers();
+    });
   }
 
   private assignTeam(partyId: string): "red" | "blue" | "coop" {
@@ -191,10 +212,16 @@ export class PartyRoom extends Room {
       team,
       ready: false,
       joinedAt: Date.now(),
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      lastMoveAt: 0,
     });
 
     await this.updateListingMetadata();
     this.broadcastLobby();
+    this.broadcastPlayers();
     console.log(`Player joined ${this.roomId}: ${auth.userId}`);
   }
 
@@ -208,6 +235,7 @@ export class PartyRoom extends Room {
 
     await this.updateListingMetadata();
     this.broadcastLobby();
+    this.broadcastPlayers();
     console.log(`Player left ${this.roomId}: ${client.sessionId}`);
   }
 
@@ -240,5 +268,9 @@ export class PartyRoom extends Room {
 
   private broadcastLobby() {
     this.broadcast("lobby", this.lobbySnapshot());
+  }
+
+  private broadcastPlayers() {
+    this.broadcast("players", Array.from(this.players.values()).map(({ sessionId, displayName, team, x, y, z, yaw }) => ({ sessionId, displayName, team, x, y, z, yaw })));
   }
 }
