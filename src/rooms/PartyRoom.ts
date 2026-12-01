@@ -5,6 +5,7 @@ type JoinOptions = {
   displayName?: string;
   mode?: "coop" | "pvp";
   maxPlayers?: number;
+  teamFill?: boolean;
   /** Create an invite-only room and use its six-character room ID as the invite code. */
   privateRoom?: boolean;
   /** Optional shared ID supplied by members of the same pre-formed party. */
@@ -47,6 +48,7 @@ export class PartyRoom extends Room {
   private partyTeams = new Map<string, "red" | "blue">();
   private mode: "coop" | "pvp" = "coop";
   private isPrivateRoom = false;
+  private teamFill = true;
 
   static override async onAuth(
     token: string,
@@ -109,6 +111,7 @@ export class PartyRoom extends Room {
       : 8;
     this.mode = options.mode === "pvp" ? "pvp" : "coop";
     this.isPrivateRoom = options.privateRoom === true;
+    this.teamFill = options.teamFill !== false;
 
     if (this.isPrivateRoom) {
       // Colyseus supports custom room IDs. Using the code as the room ID
@@ -121,6 +124,7 @@ export class PartyRoom extends Room {
       metadata: {
         mode: this.mode,
         maxPlayers: this.maxClients,
+        teamFill: this.teamFill,
         playerCount: 0,
       },
     });
@@ -217,6 +221,7 @@ export class PartyRoom extends Room {
     await this.setMetadata({
       mode: this.mode,
       maxPlayers: this.maxClients,
+      teamFill: this.teamFill,
       playerCount: this.players.size,
     });
   }
