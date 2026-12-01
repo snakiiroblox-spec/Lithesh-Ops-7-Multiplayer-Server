@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: lithesh-ops-7-multiplayer
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SUPABASE_URL
+        value: https://jsrdyfwylfevzqvuviot.supabase.co
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
