@@ -193,8 +193,12 @@ export class PartyRoom extends Room {
 
     const displayName =
       typeof options?.displayName === "string"
-        ? options.displayName.trim().slice(0, 20)
+        ? options.displayName.normalize("NFKC").trim().slice(0, 20)
         : "";
+    const blockedName = /(^|[^a-z0-9])(fuck|shit|bitch|asshole|cunt|nazi|porn|rape|pedo|nigger|faggot|retard|motherfucker|dickhead|whore|slut|admin|administrator|moderator|staff|support)([^a-z0-9]|$)/i;
+    if (displayName && (displayName.length < 3 || blockedName.test(displayName))) {
+      throw new Error("That operative name is not allowed. Choose a clean name.");
+    }
 
     const requestedPartyId =
       typeof options?.partyId === "string"
