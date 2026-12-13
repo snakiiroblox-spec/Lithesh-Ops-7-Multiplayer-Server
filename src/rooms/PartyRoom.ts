@@ -243,6 +243,13 @@ export class PartyRoom extends Room {
     const leaving = this.players.get(client.sessionId);
     this.players.delete(client.sessionId);
 
+    // If a player drops after a match was launched, return the remaining
+    // party to a fresh ready check instead of leaving the room stuck "started".
+    if (this.matchStarted && this.players.size > 0) {
+      this.matchStarted = false;
+      for (const player of this.players.values()) player.ready = false;
+    }
+
     if (leaving && !Array.from(this.players.values()).some((p) => p.partyId === leaving.partyId)) {
       this.partyTeams.delete(leaving.partyId);
     }
