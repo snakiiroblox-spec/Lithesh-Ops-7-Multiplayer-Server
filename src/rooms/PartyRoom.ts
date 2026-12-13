@@ -42,8 +42,9 @@ const ROOM_CODE_CHANNEL = "$lithesh_ops_7_private_room_codes";
  * - server-controlled maximum of eight players per room
  * - basic party grouping and balanced 4v4 PvP team assignment
  * - lobby listing metadata and ready-state messages
+ * - sends a single match_start message when every player in a 2+ player room is ready
  *
- * Movement, combat, mission synchronization and the game-client connection
+ * Player position sync is active. Combat and mission-state synchronization
  * are still separate milestones.
  */
 export class PartyRoom extends Room {
@@ -54,6 +55,7 @@ export class PartyRoom extends Room {
   private mode: "coop" | "pvp" = "coop";
   private isPrivateRoom = false;
   private teamFill = true;
+  private matchStarted = false;
 
   static override async onAuth(
     token: string,
@@ -138,8 +140,16 @@ export class PartyRoom extends Room {
       const player = this.players.get(client.sessionId);
       if (!player) return;
       if (typeof ready !== "boolean") return;
+      if (this.matchStarted) return;
       player.ready = ready;
       this.broadcastLobby();
+      const players = Array.from(this.players.values());
+      if (players.length >= 2 && players.every((entry) => entry.ready)) {
+        this.matchStarted = true;
+        const payload = { roomId: this.roomId, mode: this.mode, playerCount: players.length, teamFill: this.teamFill, startedAt: Date.now() };
+        this.broadcast("match_start", payload);
+        this.broadcastLobby();
+      }
     });
 
     this.onMessage("request_lobby", (client) => {
@@ -266,6 +276,7 @@ export class PartyRoom extends Room {
       private: this.isPrivateRoom,
       maxPlayers: this.maxClients,
       playerCount: this.players.size,
+      matchStarted: this.matchStarted,
       players: Array.from(this.players.values()),
     };
   }
